@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "oceranked",
+  "version": "${version}",
+  "name": "OCERANKED",
+  "description": "Ranked PvP for Oceania on any server. Queue from the in-game menu; both players' clients track the fight, and ranks update automatically. Leaderboards and tiers at ranked.1upffa.net.",
+  "authors": [
+    "OCE Ranked"
+  ],
+  "license": "All-Rights-Reserved",
+  "icon": "assets/oceranked/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.oceranked.OceRankedClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "mixins": [
+    "oceranked.mixins.json"
+  ],
+  "custom": {
+    "oceranked:api": "${api}"
+  },
+  "contact": {
+    "homepage": "https://ranked.1upffa.net",
+    "discord": "https://discord.gg/UFDEqXdVVG"
+  }
+}
