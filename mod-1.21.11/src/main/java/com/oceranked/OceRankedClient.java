@@ -49,7 +49,6 @@ public class OceRankedClient implements ClientModInitializer {
 
     public static KeyBinding openMenuKey;
     private static String devResult = System.getenv("OCERANKED_OPEN_RESULT") == null || System.getenv("OCERANKED_OPEN_RESULT").isBlank() ? null : System.getenv("OCERANKED_OPEN_RESULT");
-    private static String devReplay = System.getenv("OCERANKED_OPEN_REPLAY") == null || System.getenv("OCERANKED_OPEN_REPLAY").isBlank() ? null : System.getenv("OCERANKED_OPEN_REPLAY");
 
     public static Identifier id(String path) {
         return Identifier.of(MOD_ID, path);
@@ -75,9 +74,6 @@ public class OceRankedClient implements ClientModInitializer {
                 new KeyBinding("key.oceranked.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, category));
 
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> Live.start());
-        // The replay viewer draws both players into one 3D scene.
-        net.fabricmc.fabric.api.client.rendering.v1.SpecialGuiElementRegistry.register(
-                ctx -> new com.oceranked.replay.ReplaySceneRenderer(ctx.vertexConsumers()));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Live.tickPendingResult(client);
@@ -87,11 +83,7 @@ public class OceRankedClient implements ClientModInitializer {
                 if (client.currentScreen == null) client.setScreen(new RankedMenuScreen(null));
             }
             MatchTracker.tick(client);
-            // Dev/test hook: OCERANKED_OPEN_REPLAY=<matchId> opens the replay viewer once the menu is up.
-            if (devReplay != null && client.currentScreen instanceof RankedMenuScreen && client.world == null) {
-                client.setScreen(new com.oceranked.screen.ReplayViewerScreen(client.currentScreen, devReplay));
-                devReplay = null;
-            }
+            // Dev/test hook: OCERANKED_OPEN_RESULT=<matchId> opens that match's results once the menu is up.
             if (devResult != null && client.currentScreen instanceof RankedMenuScreen && client.world == null) {
                 com.oceranked.net.Live.openResult(devResult);
                 devResult = null;

@@ -119,13 +119,15 @@ public class ResultsScreen extends OceScreen {
 
         long ms = m.endedAt > 0 && m.startedAt > 0 ? m.endedAt - m.startedAt : 0;
         length = ms > 0 ? String.format("%d:%02d", ms / 60000, (ms / 1000) % 60) : "";
-        verified = switch (m.confidence) {
+        String how = switch (m.confidence) {
             case "both" -> "Verified by both clients";
             case "single" -> "Reported by one client";
             case "staff" -> "Decided by staff";
             case "forfeit" -> "Forfeit";
             default -> "";
         };
+        // Forfeits and no-shows say what happened instead.
+        verified = m.reason.isBlank() ? how : m.reason;
 
         JsonObject mine = m.report(m.self.uuid()), theirs = m.report(m.opponent.uuid());
         buildStats(mine, theirs);
@@ -352,8 +354,7 @@ public class ResultsScreen extends OceScreen {
         int st = Math.max(centerBottom, playersBottom) + (compact ? 12 : 16);
         int rows = Math.max(statRows.size(), Math.max(itemRows.size(), 7));
         int ph = headerH + rowH * rows + 4;
-        boolean oneRow = width >= 420;
-        int buttonsH = oneRow ? 20 : 42;
+        int buttonsH = 20;
         int gapAbove = compact ? 6 : 10;
         int oy = Math.max(0, (height - (st + ph + gapAbove + buttonsH) - 4) / 2);
 
@@ -367,21 +368,16 @@ public class ResultsScreen extends OceScreen {
         panelH = Math.min(ph, buttonsTop - gapAbove - statsY);
 
         // Bottom buttons.
-        int w = 98, gap = 4;
-        int bx = oneRow ? cx - (4 * w + 3 * gap) / 2 : cx - (2 * w + gap) / 2;
-        int[][] pos = oneRow
-                ? new int[][]{{bx, buttonsTop}, {bx + (w + gap), buttonsTop}, {bx + 2 * (w + gap), buttonsTop}, {bx + 3 * (w + gap), buttonsTop}}
-                : new int[][]{{bx, buttonsTop}, {bx + w + gap, buttonsTop}, {bx, buttonsTop + 22}, {bx + w + gap, buttonsTop + 22}};
-        addRenderableWidget(new IconButton(pos[0][0], pos[0][1], w, 20, Component.literal("Watch Replay"), Items.ENDER_EYE, 1f,
-                b -> minecraft.setScreen(new ReplayViewerScreen(this, match.id))));
-        addRenderableWidget(new IconButton(pos[1][0], pos[1][1], w, 20, Component.literal("Full Stats"), Items.WRITABLE_BOOK, 1f,
+        int gap = 4, w = Math.min(98, (width - 16 - 2 * gap) / 3);
+        int bx = cx - (3 * w + 2 * gap) / 2;
+        addRenderableWidget(new IconButton(bx, buttonsTop, w, 20, Component.literal("Full Stats"), Items.WRITABLE_BOOK, 1f,
                 b -> Util.getPlatform().openUri(Config.api() + "/#match/" + match.id)));
-        addRenderableWidget(new IconButton(pos[2][0], pos[2][1], w, 20, Component.literal("Queue Again"), mode.stack(), 1f,
+        addRenderableWidget(new IconButton(bx + w + gap, buttonsTop, w, 20, Component.literal("Queue Again"), mode.stack(), 1f,
                 b -> { dismissed = true; minecraft.setScreen(new RankedMenuScreen(inWorld() ? null : parent, true)); }))
                 .style(com.oceranked.widget.FlatButton.Style.PRIMARY);
         addRenderableWidget(com.oceranked.widget.FlatButton.of(Component.literal("Report"), b -> minecraft.setScreen(new PlayerReportScreen(this, match.opponent.name(), match.id)))
                 .dimensions(blockRight - 60, titleY - 11, 52, 14).build());
-        addRenderableWidget(new IconButton(pos[3][0], pos[3][1], w, 20, Component.literal(inWorld() ? "Back to Game" : "Main Menu"), Items.OAK_DOOR, 1f,
+        addRenderableWidget(new IconButton(bx + 2 * (w + gap), buttonsTop, w, 20, Component.literal(inWorld() ? "Back to Game" : "Main Menu"), Items.OAK_DOOR, 1f,
                 b -> onClose()));
 
         // Tabs in the stats panel header.
@@ -445,11 +441,12 @@ public class ResultsScreen extends OceScreen {
                 + (length.isEmpty() ? "" : "  ·  " + length);
         int vColor = match.confidence.equals("both") ? Ui.GREEN : Ui.GOLD;
         if (compact) {
-            Object[] line = {sub + "   ", Ui.GRAY, match.confidence.equals("both") ? "Verified" : verified, vColor};
+            Object[] line = {sub + "   ", Ui.GRAY, match.confidence.equals("both") && match.reason.isBlank() ? "Verified" : verified, vColor};
+            if (Ui.partsWidth(line) > blockRight - blockLeft - 12) line = new Object[]{verified, vColor};
             Ui.parts(ctx, cx - Ui.partsWidth(line) / 2, subY, line);
         } else {
             Ui.textCentered(ctx, sub, cx, subY, Ui.GRAY);
-            Ui.textCentered(ctx, verified, cx, subY + 11, Ui.DARK_GRAY);
+            Ui.textCentered(ctx, verified, cx, subY + 11, match.reason.isBlank() ? Ui.DARK_GRAY : Ui.GOLD);
         }
 
         // TR counts after the title lands.
@@ -663,7 +660,7 @@ public class ResultsScreen extends OceScreen {
     /** Round list that always fits the panel: extra columns for long matches, "best moment" only if there's room. */
     private void drawRounds(GuiGraphicsExtractor ctx, int x, int y, int right, int bottom) {
         if (rounds.isEmpty()) { Ui.text(ctx, "Not recorded", x, y, Ui.DARK_GRAY); return; }
-        int best = bestMoment.isEmpty() ? 0 : 34;
+        int best = bestMoment.isEmpty() ? 0 : 24;
         int fit = Math.max(1, (bottom - y) / rowH);
         boolean showBest = best > 0 && rounds.size() <= (bottom - y - best) / rowH;
         int perCol = showBest ? Math.max(1, (bottom - y - best) / rowH) : fit;
@@ -684,7 +681,6 @@ public class ResultsScreen extends OceScreen {
         int by = y + perCol * rowH + 4;
         Ui.text(ctx, "Best moment", x, by, Ui.YELLOW);
         Ui.text(ctx, bestMoment, x, by + 10, Ui.WHITE);
-        Ui.text(ctx, "Watch it in the replay", x, by + 20, Ui.GRAY);
     }
 
     /** TR bar under the score: animates the change, or shows series progress / promotion / demotion. */
@@ -703,8 +699,8 @@ public class ResultsScreen extends OceScreen {
                 Ui.textCentered(ctx, compact ? "Test fight · see #high-results" : "High tier test fight · progress in #high-results", cx, textY, Ui.GOLD);
             }
             case PLACEMENT -> {
-                Ui.trBar(ctx, cx - 91, y, 182, after.games / (float) TrSystem.PLACEMENT_GAMES * Math.max(count, 0.01f), TrSystem.Series.NONE);
-                Ui.textCentered(ctx, "Placement " + after.games + "/" + TrSystem.PLACEMENT_GAMES, cx, textY, Ui.AQUA);
+                Ui.trBar(ctx, cx - 91, y, 182, after.games / (float) after.placementGames * Math.max(count, 0.01f), TrSystem.Series.NONE);
+                Ui.textCentered(ctx, "Placement " + after.games + "/" + after.placementGames, cx, textY, Ui.AQUA);
             }
             case PLACED -> {
                 Ui.trBar(ctx, cx - 91, y, 182, after.tr / 100f * count, TrSystem.Series.NONE);

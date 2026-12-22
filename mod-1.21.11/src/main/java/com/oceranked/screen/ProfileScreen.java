@@ -25,6 +25,7 @@ public class ProfileScreen extends OceScreen {
     private int modeIndex = ModeInfo.indexOf(Config.get().mode);
     private int top, bottom, lx, lw, cx, cw, rx, rw;
     private final List<int[]> recentRows = new ArrayList<>(); // y, index into Live.recent
+    private int recentTop, recentBottom, recentRowH = 18, recentScroll;
     private int modeRowsTop, modeRowH = 18, modeRowsBottom, modeScroll, modeMaxScroll;
 
     public ProfileScreen(Screen parent) {
@@ -95,7 +96,7 @@ public class ProfileScreen extends OceScreen {
             }
         }
         for (int[] row : recentRows) {
-            if (click.x() >= cx && click.x() < cx + cw && click.y() >= row[0] && click.y() < row[0] + 18) {
+            if (click.x() >= cx && click.x() < cx + cw && click.y() >= row[0] && click.y() < row[0] + recentRowH) {
                 Live.openResult(Live.recent.get(row[1]).id());
                 return true;
             }
@@ -217,21 +218,55 @@ public class ProfileScreen extends OceScreen {
         String line = (best != null ? "Best " + best.tier() + " " + best.mode.name() : "Unranked") + "   " + wins + "W " + losses + "L";
         Ui.textCentered(ctx, line, x + w / 2, y + 78, Ui.GRAY);
 
+        drawBadges(ctx, x, y + 90, w);
+
         int ry = y + 152;
         Ui.label(ctx, "Recent matches", x + 10, ry);
         ry += 12;
         recentRows.clear();
         if (Live.recent.isEmpty()) Ui.text(ctx, "No matches yet.", x + 10, ry + 4, Ui.DARK_GRAY);
-        for (int i = 0; i < Live.recent.size(); i++) {
-            if (ry + 18 > y + h - 4) break;
+        // Your last 10: opponent, score and what it did to your rank. The wheel scrolls when they don't all fit.
+        recentTop = ry;
+        recentBottom = y + h - 4;
+        int count = Math.min(10, Live.recent.size());
+        recentRowH = Math.max(13, Math.min(18, (recentBottom - ry) / 10));
+        int fits = Math.max(0, (recentBottom - ry) / recentRowH);
+        recentScroll = Math.max(0, Math.min(recentScroll, count - fits));
+        for (int i = recentScroll; i < Math.min(count, recentScroll + fits); i++) {
             Live.Recent rc = Live.recent.get(i);
-            if (i == 0) recentList.draw(ctx, x, w, ry, 18, Math.min(Live.recent.size(), Math.max(0, (y + h - 4 - ry) / 18)), -1, mouseX, mouseY, y + h - 4);
-            com.oceranked.Ui.fill(ctx, x + 10, ry + 6, x + 15, ry + 11, rc.win() ? Ui.GREEN : rc.draw() ? Ui.GRAY : Ui.RED);
-            Ui.text(ctx, "vs " + rc.opponent(), x + 21, ry + 5, Ui.WHITE);
+            if (i == recentScroll) recentList.draw(ctx, x, w, ry, recentRowH, Math.min(count, fits), -1, mouseX, mouseY, recentBottom);
+            int mid = ry + (recentRowH - 8) / 2;
+            com.oceranked.Ui.fill(ctx, x + 10, mid + 1, x + 15, mid + 6, rc.win() ? Ui.GREEN : rc.draw() ? Ui.GRAY : Ui.RED);
             String d = !rc.note().isEmpty() ? rc.note() : (rc.delta() >= 0 ? "+" : "") + rc.delta();
-            Ui.textRight(ctx, d, x + w - 10, ry + 5, !rc.note().isEmpty() ? Ui.GOLD : rc.delta() >= 0 ? Ui.GREEN : Ui.RED);
+            int end = x + w - 10 - Ui.width(d) - 8;
+            String vs = "vs " + rc.opponent();
+            // A promotion takes up most of the line: the name matters more than the score then.
+            boolean score = rc.note().isEmpty() || x + 21 + Ui.width(vs) + 6 + Ui.width(rc.score()) <= end;
+            if (score) Ui.textRight(ctx, rc.score(), end, mid, Ui.GRAY);
+            Ui.text(ctx, com.oceranked.widget.SettingRow.fit(vs, end - (score ? Ui.width(rc.score()) + 6 : 0) - (x + 21)), x + 21, mid, Ui.WHITE);
+            Ui.textRight(ctx, d, x + w - 10, mid, !rc.note().isEmpty() ? Ui.GOLD : rc.delta() >= 0 ? Ui.GREEN : Ui.RED);
             recentRows.add(new int[]{ry, i});
-            ry += 18;
+            ry += recentRowH;
+        }
+    }
+
+    /** Where you finished in past seasons, newest first, as many as fit on one line. */
+    private void drawBadges(DrawContext ctx, int x, int y, int w) {
+        List<String> shown = new ArrayList<>();
+        int total = 0;
+        for (String b : Live.badges) {
+            int bw = Ui.width(b) + 8;
+            if (total + bw + (shown.isEmpty() ? 0 : 4) > w - 16) break;
+            total += bw + (shown.isEmpty() ? 0 : 4);
+            shown.add(b);
+        }
+        int bx = x + (w - total) / 2;
+        for (String b : shown) {
+            int bw = Ui.width(b) + 8;
+            Ui.fill(ctx, bx, y, bx + bw, y + 11, Ui.SURFACE_2);
+            Ui.outline(ctx, bx, y, bw, 11, Ui.withAlpha(Ui.GOLD, 0.6f));
+            Ui.text(ctx, b, bx + 4, y + 2, Ui.GOLD);
+            bx += bw + 4;
         }
     }
 
@@ -279,6 +314,10 @@ public class ProfileScreen extends OceScreen {
     public boolean mouseScrolled(double mouseX, double mouseY, double h, double v) {
         if (modeMaxScroll > 0 && mouseX >= rx && mouseX < rx + rw && mouseY >= modeRowsTop && mouseY < modeRowsBottom) {
             modeScroll = Math.max(0, Math.min(modeMaxScroll, modeScroll - (int) Math.round(v * modeRowH)));
+            return true;
+        }
+        if (mouseX >= cx && mouseX < cx + cw && mouseY >= recentTop && mouseY < recentBottom) {
+            recentScroll = Math.max(0, recentScroll - (int) Math.signum(v));
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, h, v);

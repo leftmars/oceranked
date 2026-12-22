@@ -95,7 +95,7 @@ public class PlayerReportScreen extends OceScreen {
         super.extractRenderState(ctx, mouseX, mouseY, delta);
         int cx = width / 2, y = Math.max(46, height / 2 - 70);
         Ui.popText(ctx, "Report " + player, cx, y - 30, 1.5f, Ui.WHITE);
-        Ui.textCentered(ctx, "Pick a reason. Staff see the match, both players' stats and the replay.", cx, y - 14, Ui.GRAY);
+        Ui.textCentered(ctx, "Pick a reason. Staff see the match and both players' stats.", cx, y - 14, Ui.GRAY);
         if (!error.isEmpty()) Ui.textCentered(ctx, error, cx, height - 22, Ui.RED);
         else if (!status.isEmpty()) Ui.textCentered(ctx, status, cx, height - 22, Ui.GRAY);
         else Ui.textCentered(ctx, "False reports waste staff time. Up to 5 reports a day.", cx, height - 22, Ui.DARK_GRAY);

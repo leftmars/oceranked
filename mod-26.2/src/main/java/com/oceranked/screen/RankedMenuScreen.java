@@ -10,6 +10,8 @@ import com.oceranked.TrSystem;
 import com.oceranked.OceRankedClient;
 import com.oceranked.Ui;
 import com.oceranked.net.Live;
+import com.oceranked.net.Notice;
+import com.oceranked.widget.FlatButton;
 import com.oceranked.widget.MenuLink;
 import org.jetbrains.annotations.Nullable;
 
@@ -68,7 +70,7 @@ public class RankedMenuScreen extends OceScreen {
         // One column, lined up with the left edge of the top-left icons: links start 8 in from the accent bar.
         menuX = COLUMN - 8;
         int lineH = compact ? 13 : 15;
-        int items = (mainMenu ? 8 : 6) + (Live.updateVersion != null ? 1 : 0);
+        int items = (mainMenu ? 8 : 6) + (updateLink() ? 1 : 0);
         int blockH = 30 + 10 + items * lineH + 10;
         menuTop = Math.max(CHROME_H + 20, (height - blockH) / 2 - 6);
         int y = menuTop;
@@ -76,13 +78,13 @@ public class RankedMenuScreen extends OceScreen {
         ModeInfo m = ModeInfo.of(Config.get().mode);
         Live.Rating r = Live.rating(m.id());
         addRenderableWidget(new MenuLink(menuX, y, 200, true, "PLAY", b -> minecraft.gui.setScreen(new PlayScreen(this, false)))
-                .hint(m.name() + "  ·  " + (r.placed ? r.tier() : "Placing " + r.games + "/" + TrSystem.PLACEMENT_GAMES)));
+                .hint(m.name() + "  ·  " + (r.placed ? r.tier() : "Placing " + r.games + "/" + r.placementGames)));
         y += 30 + 10;
         y = link(y, lineH, "Profile", () -> minecraft.gui.setScreen(new ProfileScreen(this)));
         y = link(y, lineH, "Leaderboards", () -> minecraft.gui.setScreen(new LeaderboardScreen(this)));
         y = link(y, lineH, "Settings", () -> minecraft.gui.setScreen(new SettingsScreen(this)));
         shownUpdate = Live.updateVersion;
-        if (Live.updateVersion != null) {
+        if (updateLink()) {
             String url = Live.updateUrl;
             y = link(y, lineH, "Update to " + Live.updateVersion, () -> net.minecraft.util.Util.getPlatform().openUri(url));
         }
@@ -101,6 +103,7 @@ public class RankedMenuScreen extends OceScreen {
             y = link(y, lineH, "Back to game", this::onClose);
         }
         menuBottom = y;
+        addNotice();
 
         Live.refresh(m.id(), false);
         if (queueOnOpen && !queueRequested) {
@@ -115,10 +118,67 @@ public class RankedMenuScreen extends OceScreen {
     }
 
     private String shownUpdate;
+    private Notice notice;
+    private List<FormattedCharSequence> noticeTitle = List.of(), noticeLines = List.of();
+    private int noticeX, noticeW, noticeH;
+    private static final int NOTICE_Y = CHROME_H + 10;
+
+    /** The notice card has its own Update button; the link is for when another notice is showing. */
+    private static boolean updateLink() {
+        Notice n = Live.notice();
+        return Live.updateVersion != null && (n == null || (n.kind() != Notice.Kind.UPDATE && n.kind() != Notice.Kind.UPDATE_NEEDED));
+    }
+
+    /** Maintenance, bans, updates and connection trouble, in the top right with the button that sorts it out. */
+    private void addNotice() {
+        notice = Live.notice();
+        if (notice == null) return;
+        noticeW = Math.max(136, Math.min(220, width / 3));
+        noticeX = width - noticeW - 12;
+        noticeTitle = Ui.font().split(Ui.tb(notice.title()), noticeW - 16);
+        noticeLines = Ui.font().split(Ui.t(notice.body()), noticeW - 16);
+        int room = Math.max(2, (height - NOTICE_Y - 44 - 110) / 10 + 1 - noticeTitle.size()); // leave space for the news card below
+        boolean cut = noticeLines.size() > room;
+        if (cut) noticeLines = noticeLines.subList(0, room);
+        noticeH = 13 + noticeTitle.size() * 11 + noticeLines.size() * 10 + 6 + 18 + 8;
+        Notice n = notice;
+        addRenderableWidget(FlatButton.of(Component.literal(cut ? "Read more" : n.button()), b -> {
+            if (cut) minecraft.gui.setScreen(new NoticeDialog(this, n));
+            else NoticeDialog.act(n);
+        }).dimensions(noticeX + 8, NOTICE_Y + noticeH - 26, noticeW - 16, 18).style(FlatButton.Style.PRIMARY).build());
+    }
+
+    private void drawNotice(GuiGraphicsExtractor ctx) {
+        if (notice == null) return;
+        int color = switch (notice.kind()) {
+            case UPDATE, INFO -> Ui.ACCENT;
+            case MAINTENANCE, WHITELIST -> Ui.GOLD;
+            default -> Ui.RED;
+        };
+        Ui.panel(ctx, noticeX, NOTICE_Y, noticeW, noticeH);
+        Ui.fill(ctx, noticeX, NOTICE_Y, noticeX + noticeW, NOTICE_Y + 2, color);
+        int y = NOTICE_Y + 9;
+        for (FormattedCharSequence l : noticeTitle) {
+            Ui.drawText(ctx, Ui.font(), l, noticeX + 8, y, Ui.WHITE, false);
+            y += 11;
+        }
+        y += 4;
+        for (FormattedCharSequence l : noticeLines) {
+            Ui.drawText(ctx, Ui.font(), l, noticeX + 8, y, Ui.GRAY, false);
+            y += 10;
+        }
+    }
 
     @Override
     public void tick() {
-        if (!java.util.Objects.equals(Live.updateVersion, shownUpdate)) { rebuildWidgets(); return; }
+        // First time here: how it all works. Not while a match is waiting.
+        if (!Config.get().seenGuide && secondsOpen() > 0.6f && Live.match == null && Live.queue == null) {
+            Config.get().seenGuide = true;
+            Config.save();
+            minecraft.gui.setScreen(new WalkthroughScreen(this));
+            return;
+        }
+        if (!java.util.Objects.equals(Live.updateVersion, shownUpdate) || !java.util.Objects.equals(Live.notice(), notice)) { rebuildWidgets(); return; }
         if (Live.staffLevel != shownStaffLevel) {
             shownStaffLevel = Live.staffLevel;
             rebuildWidgets();
@@ -151,11 +211,12 @@ public class RankedMenuScreen extends OceScreen {
         // Small print above the heading.
         float in = com.oceranked.Motion.outQuint(anim(0f, 0.3f));
         Ui.label(ctx, "OCE Ranked", COLUMN, menuTop - 14 + Math.round((1 - in) * 4));
+        drawNotice(ctx);
         for (var child : children()) if (child instanceof net.minecraft.client.gui.components.Renderable d) d.extractRenderState(ctx, mouseX, mouseY, delta);
 
         // Footer: who's around, and the latest news on the right.
         int fy = height - 14;
-        String online = Live.online() ? Live.online + " online  ·  " + Live.liveMatches + " in game" : Live.message;
+        String online = Live.online() ? Live.online + " online  ·  " + Live.liveMatches + " in game" : Live.problem != null ? Live.problem.title() : Live.message;
         com.oceranked.Ui.fill(ctx, COLUMN, fy + 2, COLUMN + 4, fy + 6, Live.online() ? Ui.GREEN : Ui.RED);
         Ui.text(ctx, online, COLUMN + 8, fy, Ui.GRAY);
         Ui.textRight(ctx, "OCE Ranked " + OceRankedClient.version(), width - 8, fy, Ui.DARK_GRAY);

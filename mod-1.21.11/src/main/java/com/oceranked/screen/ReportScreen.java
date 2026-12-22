@@ -50,7 +50,7 @@ public class ReportScreen extends OceScreen {
         Ui.popText(ctx, "Report result", cx, y - 44, 1.5f, Ui.WHITE);
         Ui.textCentered(ctx, "vs " + match.opponent.name() + " · only if the fight wasn't picked up automatically", cx, y - 26, Ui.GRAY);
         Ui.textCentered(ctx, "\"I lost\" before the fight counts as a forfeit.", cx, y + 28, Ui.GRAY);
-        Ui.textCentered(ctx, "False reports are checked against your opponent's client and replay.", cx, y + 40, Ui.DARK_GRAY);
+        Ui.textCentered(ctx, "False reports are checked against your opponent's client.", cx, y + 40, Ui.DARK_GRAY);
     }
 
     @Override

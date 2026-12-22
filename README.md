@@ -21,7 +21,7 @@ safe. This repository is the full source of the mod, so anyone can see exactly w
   closes straight away, to measure your ping (`pingServers` in `Live.java`). Every request is in
   [`Api.java`](mod-1.21.11/src/main/java/com/oceranked/net/Api.java) and
   [`Live.java`](mod-1.21.11/src/main/java/com/oceranked/net/Live.java).
-- **Only writes its own files:** `config/oceranked.json` (your settings) and `config/oceranked/` (menu backgrounds).
+- **Only writes its own files:** `config/oceranked.json` (your settings and the install ID) and `config/oceranked/` (menu backgrounds).
   It doesn't download or run any code, and auto duel will only ever type duel commands (`/duel`, `/duel accept` and
   the like). It refuses anything else, even if a server or the OCE Ranked settings ask for it (`safeDuelCommand` in
   [`AutoDuel.java`](mod-1.21.11/src/main/java/com/oceranked/track/AutoDuel.java)).
@@ -31,8 +31,9 @@ safe. This repository is the full source of the mod, so anyone can see exactly w
 | What | When | Why |
 | --- | --- | --- |
 | Your Minecraft name, UUID and mod version | Signing in | Your ranked account |
+| A random install ID, made once and kept in `config/oceranked.json` | Signing in | To spot alt accounts |
 | Queue choices (gamemodes, servers you're happy to play on, ping to them) | When you queue | Matchmaking |
-| The fight: hits, rounds, positions, items used | Only during a ranked match | Results, replays and anti-cheat ([`MatchTracker.java`](mod-1.21.11/src/main/java/com/oceranked/track/MatchTracker.java)) |
+| The fight: hits, rounds, positions, items used | Only during a ranked match | Results and anti-cheat ([`MatchTracker.java`](mod-1.21.11/src/main/java/com/oceranked/track/MatchTracker.java)) |
 | Server chat lines that mention the duel or your opponent | Only during a ranked match | So staff can see why a duel didn't start ([`DuelLog.java`](mod-1.21.11/src/main/java/com/oceranked/track/DuelLog.java)) |
 | An integrity report: Java version, OS name, your loaded mods (name, version, file hash), Java agents and known cheat clients | Signing in | Anti-cheat ([`IntegrityScanner.java`](mod-1.21.11/src/main/java/com/oceranked/track/IntegrityScanner.java)) |
 
@@ -42,13 +43,13 @@ hashing the jars in your mods folder for the integrity report.
 ## Check your download is the official one
 
 Every official build is listed here with its SHA-256 fingerprint. On Windows run
-`certutil -hashfile OCE-Ranked-0.8.8-mc1.21.11.jar SHA256`, on Mac or Linux `shasum -a 256 <file>`, and compare.
+`certutil -hashfile OCE-Ranked-0.9.0-mc1.21.11.jar SHA256`, on Mac or Linux `shasum -a 256 <file>`, and compare.
 
-| File (0.8.8) | SHA-256 |
+| File (0.9.0) | SHA-256 |
 | --- | --- |
-| `OCE-Ranked-0.8.8-mc1.21.11.jar` | `0b8d50003c6953e17dbe4354a56d4c3548d5e708f1de84abde6b827b1f0cd598` |
-| `OCE-Ranked-0.8.8-mc26.1.jar` | `5198b6bdda75316120bdcbf8c5d04b44f010e8cb489b6530c0d179ce87f64fe0` |
-| `OCE-Ranked-0.8.8-mc26.2.jar` | `b14de1a5e8779c90396d3058313ccbaa67cb52c9e67bab1a47a9070348f9e6eb` |
+| `OCE-Ranked-0.9.0-mc1.21.11.jar` | `dfa222283115c0c3ba11e20e605f5c96eecbd720d0676c362f47aa7d28485624` |
+| `OCE-Ranked-0.9.0-mc26.1.jar` | `2487eb81ead80954397eb1f7d9cb2396c9ebc8490cfcc2ac2a70bd75db1df112` |
+| `OCE-Ranked-0.9.0-mc26.2.jar` | `f519cfe2bcfb0df3e01e3b6aa5c9a50625227e2189ac77da762ef2ad3a588d19` |
 
 Only download OCE Ranked from https://ranked.1upffa.net.
 
@@ -67,8 +68,7 @@ The OCE Ranked server (website, Discord bot and database) is private and not par
 | --- | --- |
 | `screen/` | Every menu: ranked menu, play, match found, results, profile, leaderboards, settings, staff |
 | `net/` | Talking to the server: `Api` (requests), `Live` (sign-in, queue, live match), `MatchView` |
-| `track/` | `MatchTracker` (follows the fight), `AutoDuel` (sends or accepts the duel), `IntegrityScanner`, `ReplayWriter`, `DuelLog` |
-| `replay/` | The in-game 3D replay viewer |
+| `track/` | `MatchTracker` (follows the fight), `AutoDuel` (sends or accepts the duel), `IntegrityScanner`, `DuelLog` |
 | `widget/`, `Ui`, `Motion`, `Background*` | Menu drawing and style |
 
 ## Licence

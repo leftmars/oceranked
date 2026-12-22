@@ -24,10 +24,12 @@ public final class Config {
     /** Login token from the backend (valid for 30 days) and the account it belongs to. */
     public String token = "";
     public String tokenUuid = "";
+    /** A random id made once for this install, sent when signing in so one person can't play on many accounts. */
+    public String installId = "";
+    /** The four-page guide has been shown. */
+    public boolean seenGuide = false;
     /** Server ids you are happy to play on; empty = any approved server. */
     public List<String> servers = new ArrayList<>();
-    /** Record a replay of every ranked match (uploaded with the result). */
-    public boolean recordReplays = true;
     /** Show the small ranked match bar at the top of the screen during a match. */
     public boolean showHud = true;
     /** Start the ranked duel automatically on the match server (/duel, menus, accepting). */
@@ -52,6 +54,10 @@ public final class Config {
             }
             if (instance == null) instance = new Config();
             if (instance.servers == null) instance.servers = new ArrayList<>();
+            if (instance.installId == null || instance.installId.isBlank()) {
+                instance.installId = java.util.UUID.randomUUID().toString();
+                save();
+            }
         }
         return instance;
     }

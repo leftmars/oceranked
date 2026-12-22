@@ -13,7 +13,7 @@ dependencies {
 }
 processResources {
     inputs.property "version", project.version
-    // The backend address baked into this build: ./gradlew build -Papi_url=https://oceranked.YOURNAME.workers.dev
+    // The backend address baked into this build: ./gradlew build -Papi_url=https://ranked.1upffa.net
     inputs.property "api", (project.findProperty("api_url") ?: "")
     filesMatching("fabric.mod.json") { expand "version": inputs.properties.version, "api": inputs.properties.api }
 }

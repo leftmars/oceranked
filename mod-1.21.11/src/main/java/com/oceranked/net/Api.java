@@ -61,26 +61,6 @@ public final class Api {
         return send(base(path, 15, true).DELETE().build());
     }
 
-    public static JsonObject postBytes(String path, byte[] data) throws ApiException {
-        return send(base(path, 30, true).header("Content-Type", "application/octet-stream")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(data)).build());
-    }
-
-    /** Raw bytes (replays). */
-    public static byte[] getBytes(String path, int timeoutSec) throws ApiException {
-        HttpResponse<byte[]> res;
-        try {
-            res = HTTP.send(base(path, timeoutSec, true).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new ApiException(0, "interrupted", "Interrupted");
-        } catch (Exception e) {
-            throw new ApiException(0, "offline", "Can't reach the OCE Ranked server");
-        }
-        if (res.statusCode() >= 400) throw new ApiException(res.statusCode(), "http_" + res.statusCode(), res.statusCode() == 404 ? "That replay isn't available." : "Couldn't load the replay.");
-        return res.body();
-    }
-
     private static JsonObject send(HttpRequest req) throws ApiException {
         HttpResponse<String> res;
         try {
@@ -89,7 +69,7 @@ public final class Api {
             Thread.currentThread().interrupt();
             throw new ApiException(0, "interrupted", "Interrupted");
         } catch (Exception e) {
-            throw new ApiException(0, "offline", "Can't reach the OCE Ranked server");
+            throw new ApiException(0, "offline", "Can't reach OCE Ranked. Check your internet, then try again.");
         }
         JsonObject json;
         try {
@@ -108,7 +88,11 @@ public final class Api {
                         ? " until " + java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy").format(
                                 java.time.Instant.ofEpochMilli(json.get("until").getAsLong()).atZone(java.time.ZoneId.systemDefault()))
                         : " permanently";
-                throw new ApiException(res.statusCode(), code, "Banned from OCE Ranked for " + json.get("reason").getAsString() + until + ". Appeal in the Discord.");
+                throw new ApiException(res.statusCode(), code, "Banned from OCE Ranked for " + json.get("reason").getAsString() + until + ".");
+            }
+            if (code.equals("queue_cooldown") && json.has("seconds")) {
+                long min = Math.max(1, Math.round(json.get("seconds").getAsLong() / 60.0));
+                throw new ApiException(res.statusCode(), code, "You left a match early, so you can queue again in " + min + (min == 1 ? " minute." : " minutes."));
             }
             // Maintenance, whitelist and other messages staff wrote on the website: show them as they are.
             if (json.has("message") && json.get("message").isJsonPrimitive() && !json.get("message").getAsString().isBlank())
@@ -129,18 +113,18 @@ public final class Api {
             case "not_verified:key_for_other_account" -> "Your game is still using another account's key (account switcher?). Restart the game on this account.";
             case "not_verified:key_expired" -> "Your account's chat key expired. Restart the game to refresh it.";
             case "banned" -> "This account is banned from OCE Ranked.";
-            case "in_match" -> "You are already in a match.";
+            case "in_match" -> "You're already in a match. Open it from the bar at the top.";
             case "maintenance" -> "OCE Ranked is down for maintenance. Check the Discord.";
             case "not_whitelisted" -> "OCE Ranked is whitelist only right now.";
             case "qualification_pending", "test_pending", "ht1_challenge_pending" ->
                     "Your high tier test is open in this mode: queue it and your matches are test fights.";
-            case "queue_cooldown" -> "You backed out of a match, so you can't queue for a few minutes.";
-            case "no_servers" -> "None of your chosen servers are approved. Check Settings.";
-            case "update_required" -> "Update OCE Ranked: this version is too old to play ranked.";
+            case "queue_cooldown" -> "You left a match early, so you can't queue for a few minutes.";
+            case "no_servers" -> "None of the servers you ticked can be used. Tick another one in Settings.";
+            case "update_required" -> "This version is too old to play ranked. Update from the ranked menu.";
             case "bad_mode" -> "That gamemode is not available.";
             case "match_closed" -> "That match is already over.";
             case "too_large", "bad_size" -> "The upload was too large.";
-            default -> "Server error (" + code + ")";
+            default -> "Something went wrong on our side (" + code + "). Try again, and tell staff in the Discord if it keeps happening.";
         };
     }
 }

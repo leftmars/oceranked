@@ -213,11 +213,11 @@ public class MatchFoundScreen extends OceScreen {
                 if (id.equals(match.theirVote())) Ui.playerHead(ctx, match.opponent.uuid(), hx, b.getY() - 10, 8);
             }
         } else {
-            Integer ping = Live.PINGS.get(match.server.id());
-            Ui.textCentered(ctx, match.server.name() + (ping != null ? "  ·  " + ping + " ms" : ""), cx, voteY - 16, Ui.WHITE);
+            int ping = match.ping > 0 ? match.ping : Live.PINGS.getOrDefault(match.server.id(), 0);
+            Ui.textCentered(ctx, match.server.name() + (ping > 0 ? "  ·  Ping ~" + ping + " ms" : ""), cx, voteY - 16, Ui.WHITE);
             String hint = com.oceranked.Config.get().autoDuel
                     ? "Join the server. The duel is sent and accepted for you."
-                    : "Join, then /duel " + match.opponent.name() + " (first to " + match.firstTo + ").";
+                    : "Join, then type " + com.oceranked.track.AutoDuel.manualCommand(match) + " (first to " + match.firstTo + ").";
             if (Ui.width(hint) > width - 20) hint = "Join the server to play.";
             Ui.textCentered(ctx, hint, cx, voteY + 24, Ui.GRAY);
         }
@@ -232,7 +232,7 @@ public class MatchFoundScreen extends OceScreen {
         }
         String kind = match.self.previewKind();
         if (!myState.placed || "placement".equals(kind)) {
-            Ui.textCentered(ctx, "Placement game " + Math.min(TrSystem.PLACEMENT_GAMES, myState.games + 1) + "/" + TrSystem.PLACEMENT_GAMES
+            Ui.textCentered(ctx, "Placement game " + Math.min(myState.placementGames, myState.games + 1) + "/" + myState.placementGames
                     + " · your rank shows after the last one", cx, y, Ui.AQUA);
             return;
         }

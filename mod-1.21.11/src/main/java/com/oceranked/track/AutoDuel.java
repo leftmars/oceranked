@@ -256,7 +256,7 @@ public final class AutoDuel {
                 if (since(onServerSince) < 2500 || !opponentOnServer(m)) return;
                 if (hub && !duelCommandHere() && since(onServerSince) < 20_000) return;
                 if (phase == Phase.WAITING && since(phaseAt) < wait) return;
-                if (attempts >= 6) { giveUp("Couldn't start the duel. Run /duel " + opponentCommandName(m) + " yourself."); return; }
+                if (attempts >= 6) { giveUp(m, "Couldn't start the duel."); return; }
                 attempts++;
                 kitChosen = roundsSet = false;
                 roundClicks = 0;
@@ -309,9 +309,19 @@ public final class AutoDuel {
         return DUEL_COMMANDS.contains(first);
     }
 
-    private static void giveUp(String why) {
+    /** What to type to start this duel by hand, e.g. "/duel Steve 3 mctiers_sword". */
+    public static String manualCommand(MatchView m) {
+        String template = m.server != null ? m.server.duel() : null;
+        return "/" + (template != null && !template.isBlank() ? fill(template, m) : "duel " + opponentCommandName(m));
+    }
+
+    private static void giveUp(MatchView m, String why) {
         go(Phase.GAVE_UP);
-        Ui.toast("Auto-duel stopped", why);
+        String cmd = manualCommand(m);
+        Ui.toast("Start the duel yourself", why + " Type " + cmd);
+        // The toast goes away; the command stays in chat (only you see it).
+        MinecraftClient mc = MinecraftClient.getInstance();
+        mc.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("[OCE Ranked] " + why + " To start it by hand, type " + cmd + " (first to " + m.firstTo + ")."));
         DuelLog.line(matchId, "gave up: " + why);
         DuelLog.upload(true);
     }
@@ -320,7 +330,7 @@ public final class AutoDuel {
 
     private static void menus(MinecraftClient mc, MatchView m) {
         Screen s = mc.currentScreen;
-        if (since(phaseAt) > 25_000) { giveUp("The duel menu didn't go as expected. Finish it yourself."); return; }
+        if (since(phaseAt) > 25_000) { giveUp(m, "The duel menu didn't go as expected. Finish it yourself, or close it."); return; }
         // Menu closed after we pressed send: the request is out.
         if (s == null) {
             go(Phase.WAITING);
@@ -375,7 +385,7 @@ public final class AutoDuel {
             int current = roundsValue(all);
             if (current == m.firstTo) { roundsSet = true; break; }
             if (current < 0 && !clean(n).startsWith("rounds")) break;
-            if (roundClicks++ > 20) { giveUp("Couldn't set the number of rounds. Set it to " + m.firstTo + " yourself."); return; }
+            if (roundClicks++ > 20) { giveUp(m, "Couldn't set the number of rounds. Set it to " + m.firstTo + " yourself."); return; }
             click(mc, h, sl.id);
             return;
         }
@@ -402,7 +412,7 @@ public final class AutoDuel {
                     click(mc, h, sl.id); return;
                 }
             }
-            giveUp("Couldn't select the " + com.oceranked.ModeInfo.of(m.mode).name() + " kit. Pick it yourself, then send.");
+            giveUp(m, "Couldn't select the " + com.oceranked.ModeInfo.of(m.mode).name() + " kit. Pick it yourself, then send.");
             return;
         }
         if (send != null) {
@@ -417,7 +427,7 @@ public final class AutoDuel {
                 String n = clean(name(sl.getStack()));
                 if (n.contains("nextpage") || n.equals("next") || n.contains("morekits") || n.contains("page2")) { click(mc, h, sl.id); return; }
             }
-            if (since(phaseAt) > 6000) giveUp("Couldn't find the " + com.oceranked.ModeInfo.of(m.mode).name() + " kit. Pick it yourself.");
+            if (since(phaseAt) > 6000) giveUp(m, "Couldn't find the " + com.oceranked.ModeInfo.of(m.mode).name() + " kit. Pick it yourself.");
         }
     }
 

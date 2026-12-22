@@ -154,7 +154,6 @@ public class StaffScreen extends OceScreen {
                 addRenderableWidget(com.oceranked.widget.FlatButton.of(Component.literal("Win: player 2"), b -> resolve(1)).dimensions(listX + 96, by, 92, 18).build());
                 addRenderableWidget(com.oceranked.widget.FlatButton.of(Component.literal("Void match"), b -> resolve(-1)).dimensions(listX + 192, by, 80, 18)
                         .style(com.oceranked.widget.FlatButton.Style.DANGER).build());
-                addRenderableWidget(com.oceranked.widget.FlatButton.of(Component.literal("Watch replay"), b -> minecraft.gui.setScreen(new ReplayViewerScreen(this, arg))).dimensions(right - 92, headerTop + 2, 92, 18).build());
                 bottom = by - 6;
             }
             default -> { }

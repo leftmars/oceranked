@@ -73,7 +73,7 @@ public class SettingRow extends FlatButton {
         if (twoLines) Ui.text(ctx, fit(description, maxText), x + 6, ty + 11, Ui.DARK_GRAY);
     }
 
-    private static String fit(String s, int width) {
+    public static String fit(String s, int width) {
         if (Ui.width(s) <= width) return s;
         while (s.length() > 1 && Ui.width(s + "...") > width) s = s.substring(0, s.length() - 1);
         return s + "...";

@@ -53,6 +53,8 @@ public final class TrSystem {
         public int strike = -1;
         public boolean placed = true;
         public int games;
+        /** Placement games to play in total: 5 for a new gamemode, fewer after a season reset. */
+        public int placementGames = PLACEMENT_GAMES;
 
         public State(String rank, int tr) {
             this.rank = RANKS.indexOf(rank);
@@ -76,6 +78,7 @@ public final class TrSystem {
             strike = o.has("strike") && !o.get("strike").isJsonNull() ? o.get("strike").getAsInt() : (rank >= LT2 ? (rank == HT1 ? 0 : 20) : -1);
             placed = !o.has("placed") || o.get("placed").isJsonNull() || (o.get("placed").isJsonPrimitive() && (o.get("placed").getAsJsonPrimitive().isBoolean()
                     ? o.get("placed").getAsBoolean() : o.get("placed").getAsInt() != 0));
+            placementGames = o.has("placementGames") && !o.get("placementGames").isJsonNull() ? Math.max(1, o.get("placementGames").getAsInt()) : PLACEMENT_GAMES;
             games = o.has("games") && !o.get("games").isJsonNull() ? o.get("games").getAsInt() : 0;
         }
 
@@ -83,7 +86,7 @@ public final class TrSystem {
 
         /** How full a progress bar should be: TR, strike score (out of 40) or placement games. */
         public float barFill() {
-            if (!placed) return games / (float) PLACEMENT_GAMES;
+            if (!placed) return games / (float) placementGames;
             if (high()) return rank == HT1 ? 1f : Math.max(0f, Math.min(1f, strike / 40f));
             return tr / 100f;
         }
@@ -98,12 +101,13 @@ public final class TrSystem {
             s.strike = strike;
             s.placed = placed;
             s.games = games;
+            s.placementGames = placementGames;
             return s;
         }
 
         /** Short tag for small spaces, e.g. "76 TR" or "PROMO 1/3". */
         public String shortStatus() {
-            if (!placed) return "PLACING " + games + "/" + PLACEMENT_GAMES;
+            if (!placed) return "PLACING " + games + "/" + placementGames;
             if (high()) return rank == HT1 ? "TITLE" : "STRIKE " + strike;
             return switch (series) {
                 case NONE -> tr + " TR";
@@ -122,7 +126,7 @@ public final class TrSystem {
 
         /** One line under the TR bar. */
         public String statusLine() {
-            if (!placed) return "Placement games " + games + "/" + PLACEMENT_GAMES;
+            if (!placed) return "Placement games " + games + "/" + placementGames;
             if (high()) return rank == HT1 ? "You hold the HT1 title" : "Strike " + strike + " · 30 opens your next test";
             return switch (series) {
                 case NONE -> (100 - tr) + " TR to " + (rank + 1 >= 7 ? "your test" : "promotion");

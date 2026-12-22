@@ -155,7 +155,6 @@ public class StaffScreen extends OceScreen {
                 addDrawableChild(com.oceranked.widget.FlatButton.of(Text.literal("Win: player 2"), b -> resolve(1)).dimensions(listX + 96, by, 92, 18).build());
                 addDrawableChild(com.oceranked.widget.FlatButton.of(Text.literal("Void match"), b -> resolve(-1)).dimensions(listX + 192, by, 80, 18)
                         .style(com.oceranked.widget.FlatButton.Style.DANGER).build());
-                addDrawableChild(com.oceranked.widget.FlatButton.of(Text.literal("Watch replay"), b -> client.setScreen(new ReplayViewerScreen(this, arg))).dimensions(right - 92, headerTop + 2, 92, 18).build());
                 bottom = by - 6;
             }
             default -> { }

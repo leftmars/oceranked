@@ -41,7 +41,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Watches a ranked match from this client: finds the opponent, counts rounds, records stats, gear and a replay,
+ * Watches a ranked match from this client: finds the opponent, counts rounds, records stats and gear,
  * then reports the result. Both players' clients do this independently; the backend compares the two reports.
  */
 public final class MatchTracker {
@@ -96,7 +96,6 @@ public final class MatchTracker {
     private static int lastCombatTick = -1000, lastRoundTickForTitle = -1000;
     private static boolean oppWasHere, oppVanishedDead;
     private static double oppLastDist = 999;
-    private static ReplayWriter replay;
     private static Side self, opp;
     private static int tick, selfScore, oppScore, lastRoundTick = -1000, roundStartTick;
     private static final List<int[]> rounds = new ArrayList<>(); // {winnerSide, ms}
@@ -210,7 +209,6 @@ public final class MatchTracker {
         lastCombatTick = lastRoundTickForTitle = -1000;
         oppWasHere = oppVanishedDead = false;
         oppLastDist = 999;
-        replay = null;
         self = new Side();
         opp = new Side();
         tick = selfScore = oppScore = 0;
@@ -240,11 +238,7 @@ public final class MatchTracker {
         armed = true;
         armedServer = match.server != null ? match.server.id() : "";
         waitingForDuel = match.server != null && match.server.hub();
-        String server = match.server != null ? match.server.name() : "";
         serverLabel = match.server != null ? match.server.address() : "";
-        if (Config.get().recordReplays)
-            replay = new ReplayWriter(Live.name.isEmpty() ? MinecraftClient.getInstance().getSession().getUsername() : Live.name,
-                    match.opponent.name(), match.mode, server);
     }
 
     /** True when the game is connected to the server the match is on. */
@@ -324,7 +318,6 @@ public final class MatchTracker {
         if (!isSelf && !isOpp) return;
         if (status == 35) {
             (isSelf ? self : opp).totems++;
-            if (replay != null) replay.event(ReplayWriter.TOTEM, isSelf ? 0 : 1);
         } else if (status == 3 && isOpp) {
             roundEnd(0, "death");
         }
@@ -337,12 +330,11 @@ public final class MatchTracker {
         MinecraftClient mc = MinecraftClient.getInstance();
         Side s = owner == mc.player ? self : owner != null && owner == opponent() ? opp : null;
         if (s == null) return;
-        int side = s == self ? 0 : 1;
         if (e instanceof WindChargeEntity) { s.windCharges++; return; }
         if (e instanceof ThrownItemEntity t) {
             Item item = t.getStack().getItem();
-            if (item == Items.ENDER_PEARL) { s.pearls++; if (replay != null) replay.event(ReplayWriter.PEARL, side); }
-            else if (item == Items.SPLASH_POTION || item == Items.LINGERING_POTION) { s.potions++; if (replay != null) replay.itemEvent(ReplayWriter.ITEM, side, "minecraft:splash_potion"); }
+            if (item == Items.ENDER_PEARL) s.pearls++;
+            else if (item == Items.SPLASH_POTION || item == Items.LINGERING_POTION) s.potions++;
             else if (item == Items.EXPERIENCE_BOTTLE) s.xpBottles++;
         }
     }
@@ -469,9 +461,8 @@ public final class MatchTracker {
                 self.reachSum += pending.dist();
                 self.reachCount++;
                 self.maxReach = Math.max(self.maxReach, pending.dist());
-                if (pending.crit()) { self.crits++; if (replay != null) replay.event(ReplayWriter.CRIT, 0); }
+                if (pending.crit()) self.crits++;
                 if (pending.wtap()) self.wtaps++;
-                if (replay != null) replay.hit(0, pending.dist(), theirDrop);
                 if (pending.slam()) slams++;
                 if (stunTick > 0 && tick - stunTick <= 20 && me.getMainHandStack().isOf(Items.MACE) && stunLog.size() < 200) {
                     stunLog.add(new long[]{System.currentTimeMillis(), tick - stunTick});
@@ -515,7 +506,6 @@ public final class MatchTracker {
                     opp.reachSum += d;
                     opp.reachCount++;
                     observedMaxReach = Math.max(observedMaxReach, d);
-                    if (replay != null) replay.hit(1, d, 0);
                     if (hitsOnMeLog.size() < 600) {
                         JsonObject h = new JsonObject();
                         h.addProperty("t", System.currentTimeMillis());
@@ -528,14 +518,14 @@ public final class MatchTracker {
         }
 
         // Eating (both players): a golden apple used for 1.5 s or more counts as eaten.
-        eating(me, self, 0);
-        if (o != null) eating(o, opp, 1);
+        eating(me, self);
+        if (o != null) eating(o, opp);
 
         // Our shield being disabled (axe hit).
         boolean cooling = false;
         for (ItemStack st : List.of(me.getMainHandStack(), me.getOffHandStack()))
             if (st.isOf(Items.SHIELD) && me.getItemCooldownManager().isCoolingDown(st)) cooling = true;
-        if (cooling && !shieldCooling) { self.shieldsLost++; if (replay != null) replay.event(ReplayWriter.SHIELD_DISABLED, 0); }
+        if (cooling && !shieldCooling) self.shieldsLost++;
         shieldCooling = cooling;
 
         // Crystals and blocks placed (counted from our own inventory going down outside menus).
@@ -578,8 +568,6 @@ public final class MatchTracker {
         boolean oDead = (o != null && (o.isDead() || o.getHealth() <= 0)) || oppSpectating || oppVanishedDead;
         if (oDead && !opp.dead) roundEnd(0, oppSpectating ? "opponent spectator" : oppVanishedDead ? "opponent vanished" : "death");
         opp.dead = oDead;
-
-        if (replay != null && (o != null || fightSent)) replay.frame(me, o, self.hurtNow, opp.hurtNow, self.swingNow, opp.swingNow);
     }
 
     /** Works out whether this player just started flinching (took a hit) or swinging this tick. */
@@ -593,17 +581,15 @@ public final class MatchTracker {
         s.lastSwingProgress = swing;
     }
 
-    private static void eating(PlayerEntity p, Side s, int side) {
+    private static void eating(PlayerEntity p, Side s) {
         boolean using = p.isUsingItem();
         if (using) {
             Item item = p.getActiveItem().getItem();
             if (!s.wasUsing || item != s.usingItem) { s.usingItem = item; s.useTicks = 0; }
             s.useTicks++;
         } else if (s.wasUsing) {
-            if ((s.usingItem == Items.GOLDEN_APPLE || s.usingItem == Items.ENCHANTED_GOLDEN_APPLE) && s.useTicks >= 30) {
+            if ((s.usingItem == Items.GOLDEN_APPLE || s.usingItem == Items.ENCHANTED_GOLDEN_APPLE) && s.useTicks >= 30)
                 s.gapples++;
-                if (replay != null) replay.itemEvent(ReplayWriter.EAT, side, Registries.ITEM.getId(s.usingItem).toString());
-            }
             s.usingItem = null;
         }
         s.wasUsing = using;
@@ -656,10 +642,6 @@ public final class MatchTracker {
         rounds.add(new int[]{winnerSide, Math.max(0, (tick - roundStartTick) * 50)});
         roundStartTick = tick;
         self.combo = opp.combo = 0;
-        if (replay != null) {
-            replay.event(ReplayWriter.DEATH, 1 - winnerSide);
-            replay.round(winnerSide, selfScore, oppScore);
-        }
         Ui.toast("Round " + rounds.size() + (winnerSide == 0 ? " won" : " lost"),
                 "You " + selfScore + " - " + oppScore + " " + match.opponent.name());
         OceRankedClient.LOG.info("OCE Ranked round {} -> {} ({})", rounds.size(), winnerSide == 0 ? "you" : "opponent", how);
@@ -704,9 +686,7 @@ public final class MatchTracker {
         armed = false;
         JsonObject body = buildReport(outcome);
         if (forfeit) body.addProperty("forfeit", true);
-        byte[] data = replay != null && replay.ticks() > 20 ? replay.finish() : null;
-        if (data != null && data.length > 1_450_000) data = null;
-        Live.report(match.id, body, data);
+        Live.report(match.id, body);
         scheduleLeave();
         manualFinish = false;
     }

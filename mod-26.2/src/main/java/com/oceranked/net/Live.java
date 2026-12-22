@@ -51,6 +51,21 @@ public final class Live {
 
     public static volatile Conn conn = Conn.CONNECTING;
     public static volatile String message = "Connecting…";
+    /** Why we're not signed in (offline, banned, sign-in failed), or null. */
+    public static volatile Notice problem;
+    /** Maintenance message from staff, or null; and the message for you if maintenance or the whitelist keeps you out. */
+    private static volatile String maintenance, blocked;
+    private static volatile String minVersion = "";
+
+    /** The most important thing to tell the player on the ranked menu, or null when all is well. */
+    public static Notice notice() {
+        if (problem != null) return problem;
+        if (!minVersion.isBlank() && newer(minVersion, OceRankedClient.version())) return Notice.updateNeeded();
+        // Signed in, the server says whether it applies to you (staff can play during maintenance).
+        if (online() ? blocked != null && maintenance != null : maintenance != null) return Notice.maintenance(maintenance);
+        if (online() && blocked != null) return Notice.whitelist(blocked);
+        return updateVersion != null ? Notice.update() : null;
+    }
 
     // ---------------------------------------------------------------- profile
     public static String uuid = "", name = "";
@@ -81,6 +96,8 @@ public final class Live {
     }
 
     public record Recent(String id, String mode, String opponent, boolean win, boolean draw, String score, int delta, String note) {}
+    /** Past-season badges, e.g. "S1 · HT2 Sword". */
+    public static List<String> badges = List.of();
     public static List<Recent> recent = List.of();
 
     /** An open high tier test in one gamemode. */
@@ -96,6 +113,8 @@ public final class Live {
 
     public static int online, liveMatches;
     public static Map<String, Integer> queues = new HashMap<>();
+    /** Rough wait per gamemode, e.g. "usually under a minute". */
+    public static Map<String, String> waits = Map.of();
     public static List<MatchView.Server> servers = List.of();
     public static List<News> news = List.of();
     public static final Map<String, Board> BOARDS = new ConcurrentHashMap<>();
@@ -133,7 +152,7 @@ public final class Live {
 
     public static void start() {
         IO.execute(() -> {
-            if (!ensureLogin()) return;
+            if (!ensureLogin()) { loadStatus(); return; }   // maintenance and update notices still show
             refreshNow(Config.get().mode);
             pollOnce(); // resume a queue or match after a restart
             sendIntegrity();
@@ -211,8 +230,7 @@ public final class Live {
                 renameTried = true;   // once per game session, in case Mojang still reports the old name
                 OceRankedClient.LOG.info("Name changed ({} -> {}): signing in again", name, mc.getUser().getName());
             } catch (Api.ApiException e) {
-                if (e.offline()) { setConn(Conn.OFFLINE, e.getMessage()); return false; }
-                if (e.status == 403) { setConn(Conn.LOGIN_FAILED, e.getMessage()); return false; }
+                if (e.offline() || e.status == 403) { failed(e, e.getMessage()); return false; }
                 // Token expired: log in again below.
             }
         }
@@ -242,7 +260,7 @@ public final class Live {
         } catch (Api.ApiException e) {
             String msg = e.getMessage();
             if (e.code.equals("not_verified:no_key") && !lastKeyProblem.isEmpty()) msg += " (" + lastKeyProblem + ")";
-            setConn(e.offline() ? Conn.OFFLINE : Conn.LOGIN_FAILED, msg);
+            failed(e, msg);
             return false;
         }
     }
@@ -255,6 +273,7 @@ public final class Live {
         JsonObject v = new JsonObject();
         v.addProperty("nonce", ch.get("nonce").getAsString());
         v.addProperty("uuid", myUuid);
+        v.addProperty("device", Config.get().installId);
         JsonObject cert = certificate(keys, ch.get("serverId").getAsString());
         if (cert != null) v.add("certificate", cert);
         return Api.post("/api/auth/verify", v, false);
@@ -269,6 +288,7 @@ public final class Live {
         JsonObject v = new JsonObject();
         v.addProperty("nonce", ch.get("nonce").getAsString());
         v.addProperty("uuid", myUuid);
+        v.addProperty("device", Config.get().installId);
         String problem = "";
         try {
             var auth = new com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService(mc.getProxy());
@@ -332,8 +352,15 @@ public final class Live {
     }
 
     private static void setConn(Conn c, String msg) {
+        problem = null;
         conn = c;
         message = msg;
+    }
+
+    private static void failed(Api.ApiException e, String msg) {
+        Notice n = Notice.of(e);
+        setConn(e.offline() ? Conn.OFFLINE : Conn.LOGIN_FAILED, msg);
+        problem = n != null ? n : Notice.signIn(msg);
     }
 
     /** Retry after being offline (the menu's "Retry" and Settings' "Save"). */
@@ -360,16 +387,37 @@ public final class Live {
     }
 
     private static void refreshNow(String modeId) {
+        if (!loadStatus()) return;
         if (conn != Conn.ONLINE && !ensureLogin()) return;
         try {
             applyMe(Api.get("/api/me", true, 10));
-            JsonObject st = Api.get("/api/status", false, 10);
-            Minecraft.getInstance().execute(() -> applyStatus(st));
             loadBoardNow(modeId);
             pingServers();
         } catch (Api.ApiException e) {
             handle(e);
         }
+    }
+
+    /** Queue counts, notices and servers: needs no sign-in. False when OCE Ranked can't be reached. */
+    private static boolean loadStatus() {
+        try {
+            JsonObject st = Api.get("/api/status", false, 10);
+            Minecraft.getInstance().execute(() -> applyStatus(st));
+            return true;
+        } catch (Api.ApiException e) {
+            handle(e);
+            return !e.offline();
+        }
+    }
+
+    private static long lastStatus;
+
+    /** Keeps the queue counts fresh while the Play screen is open. */
+    public static void statusTick() {
+        long t = System.currentTimeMillis();
+        if (t - lastStatus < 30_000 || t - lastRefresh < 30_000 || !online()) return;
+        lastStatus = t;
+        IO.execute(Live::loadStatus);
     }
 
     /** a > b for versions like 0.8.10 vs 0.8.9. */
@@ -408,6 +456,10 @@ public final class Live {
         Minecraft.getInstance().execute(() -> {
             uuid = me.get("uuid").getAsString();
             name = me.get("name").getAsString();
+            blocked = me.has("notice") && !me.get("notice").isJsonNull() ? me.get("notice").getAsString() : null;
+            List<String> past = new ArrayList<>();
+            if (me.has("seasons")) for (JsonElement e : me.getAsJsonArray("seasons")) past.add(MatchView.str(e.getAsJsonObject(), "text"));
+            badges = past;
             linked = me.has("linked") && me.get("linked").getAsBoolean();
             staffLevel = me.has("staffLevel") ? me.get("staffLevel").getAsInt() : 0;
             staffLevelName = me.has("staffLevelName") ? me.get("staffLevelName").getAsString() : "";
@@ -456,9 +508,14 @@ public final class Live {
             String url = st.has("downloadUrl") && st.get("downloadUrl").isJsonPrimitive() ? st.get("downloadUrl").getAsString() : Config.api() + "/#download";
             if (newer(latest, com.oceranked.OceRankedClient.version())) {
                 updateVersion = latest; updateUrl = url;
-                if (!updateToasted) { updateToasted = true; com.oceranked.Ui.toast("OCE Ranked " + latest + " is out", "Open the ranked menu and press Update to download it."); }
+                if (!updateToasted) { updateToasted = true; if (!(Minecraft.getInstance().gui.screen() instanceof com.oceranked.screen.RankedMenuScreen)) com.oceranked.Ui.toast("OCE Ranked " + latest + " is out", "Open the ranked menu and press Update to download it."); }
             } else updateVersion = null;
         }
+        maintenance = st.has("maintenance") && !st.get("maintenance").isJsonNull() ? st.get("maintenance").getAsString() : null;
+        minVersion = MatchView.str(st, "minVersion");
+        Map<String, String> w = new HashMap<>();
+        if (st.has("waits")) for (var e : st.getAsJsonObject("waits").entrySet()) w.put(e.getKey(), e.getValue().getAsString());
+        waits = w;
         online = st.get("online").getAsInt();
         liveMatches = st.get("liveMatches").getAsInt();
         Map<String, Integer> q = new HashMap<>();
@@ -498,7 +555,7 @@ public final class Live {
     }
 
     private static void handle(Api.ApiException e) {
-        if (e.offline()) setConn(Conn.OFFLINE, e.getMessage());
+        if (e.offline() || e.code.equals("banned")) failed(e, e.getMessage());
         else if (e.status == 401) {
             Config.get().token = "";
             Config.save();
@@ -537,7 +594,12 @@ public final class Live {
                 startPolling();
             } catch (Api.ApiException e) {
                 handle(e);
-                Minecraft.getInstance().execute(() -> onError.accept(e.getMessage()));
+                Notice n = Notice.of(e);
+                Minecraft.getInstance().execute(() -> {
+                    queue = null;   // PlayScreen showed us as queued straight away
+                    if (n != null) com.oceranked.screen.NoticeDialog.show(n);
+                    else onError.accept(e.getMessage());
+                });
             }
         });
     }
@@ -634,21 +696,14 @@ public final class Live {
         }
     }
 
-    /** Sends the result report and (optionally) the replay, then waits for the backend's decision and opens the results. */
-    public static void report(String matchId, JsonObject body, byte[] replay) {
+    /** Sends the result report, then waits for the backend's decision and opens the results. */
+    public static void report(String matchId, JsonObject body) {
         IO.execute(() -> {
             try {
                 Api.post("/api/matches/" + matchId + "/report", body, true);
             } catch (Api.ApiException e) {
                 Minecraft.getInstance().execute(() -> Ui.toast("Result not sent", e.getMessage()));
                 if (!e.code.equals("match_closed")) return;
-            }
-            if (replay != null && replay.length > 0) {
-                try {
-                    Api.postBytes("/api/matches/" + matchId + "/replay", replay);
-                } catch (Api.ApiException e) {
-                    OceRankedClient.LOG.warn("Replay upload failed: {}", e.getMessage());
-                }
             }
             waitForResult(matchId);
         });
@@ -690,7 +745,12 @@ public final class Live {
                 if (!transientScreen(mc.gui.screen())) mc.gui.setScreen(rs);
             }
             case "disputed" -> Ui.toast("Result disputed", "The two clients disagree. Staff will decide in Discord.");
-            case "cancelled" -> Ui.toast("Match cancelled", "No TR changed.");
+            case "cancelled" -> {
+                String why = m.reason.isBlank() ? "No rating change." : m.reason;
+                // In the menus there's room to say it properly; in game a toast doesn't get in the way.
+                if (mc.level == null) com.oceranked.screen.NoticeDialog.show(new Notice(Notice.Kind.INFO, "Match cancelled", why + " You can queue again now.", null, null));
+                else Ui.toast("Match cancelled", why);
+            }
             default -> { }
         }
     }
@@ -767,6 +827,7 @@ public final class Live {
                     try {
                         JsonObject st = Api.get("/api/me/state?wait=20&since=" + version, true, 35);
                         failures = 0;
+                        if (conn == Conn.OFFLINE) setConn(Conn.ONLINE, "");   // it was only a blip
                         version = st.get("version").getAsString();
                         clockOffset = st.get("serverTime").getAsLong() - System.currentTimeMillis();
                         boolean keepGoing = applyStateBlocking(st);

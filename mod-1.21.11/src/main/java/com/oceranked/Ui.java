@@ -445,8 +445,9 @@ public final class Ui {
     }
 
     public static void toast(String title, String body) {
-        SystemToast.add(MinecraftClient.getInstance().getToastManager(), SystemToast.Type.PERIODIC_NOTIFICATION,
-                Text.literal(title), Text.literal(body));
+        // create() wraps long messages; add() would run them off the screen.
+        MinecraftClient mc = MinecraftClient.getInstance();
+        mc.getToastManager().add(SystemToast.create(mc, SystemToast.Type.PERIODIC_NOTIFICATION, Text.literal(title), Text.literal(body)));
     }
 
     public static void comingSoon(String feature) {

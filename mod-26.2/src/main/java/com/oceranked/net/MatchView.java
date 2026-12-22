@@ -64,6 +64,9 @@ public final class MatchView {
     public final String winner, score, confidence;
     public final List<String> flags = new ArrayList<>();
     public final boolean youReported;
+    /** Your ping to the chosen server in ms (0 = not measured), and why the match ended early in plain words ("" = it was played out). */
+    public final int ping;
+    public final String reason;
     /** "ranked", or "test" for a high tier test fight (no TR). */
     public final String kind;
 
@@ -100,6 +103,8 @@ public final class MatchView {
         String k = str(o, "kind");
         kind = k == null ? "ranked" : k;
         if (o.has("flags") && o.get("flags").isJsonArray()) for (JsonElement e : o.getAsJsonArray("flags")) flags.add(e.getAsString());
+        ping = (int) num(o, "ping");
+        reason = str(o, "reason");
         youReported = o.has("youReported") && o.get("youReported").getAsBoolean();
     }
 

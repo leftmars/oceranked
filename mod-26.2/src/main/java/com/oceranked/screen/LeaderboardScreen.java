@@ -191,7 +191,7 @@ public class LeaderboardScreen extends OceScreen {
         Ui.textBold(ctx, yourPos > 0 ? String.valueOf(yourPos) : "-", bx + 12, py + 7, Ui.GRAY);
         Ui.ownHead(ctx, bx + 32, py + 6, 10);
         Ui.text(ctx, "You", bx + 48, py + 7, Ui.WHITE);
-        String tr = r.shortStatus().equals("TITLE") ? "HT1" : r.placed ? (r.high() ? "Strike " + r.strike : r.tr + " TR") : "Placement " + r.games + "/" + TrSystem.PLACEMENT_GAMES;
+        String tr = r.shortStatus().equals("TITLE") ? "HT1" : r.placed ? (r.high() ? "Strike " + r.strike : r.tr + " TR") : "Placement " + r.games + "/" + r.placementGames;
         Ui.textRight(ctx, tr, bx + bw - 12, py + 7, Ui.GRAY);
         Ui.rankBadge(ctx, r, bx + bw - 16 - Ui.width(tr) - Ui.tierBadgeWidth("LT5"), py + 5);
         Ui.popAlpha();

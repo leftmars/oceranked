@@ -40,7 +40,7 @@ public record ModeInfo(String id, String name, Item icon) {
 
     /** A 16 px picture for list rows where the game's own item looks rough, or null to draw the item. */
     public net.minecraft.resources.Identifier smallIcon() {
-        return id.equals("creeper") ? net.minecraft.resources.Identifier.fromNamespaceAndPath("oceranked", "textures/gui/modes/creeper_small.png") : null;
+        return id.equals("creeper") || id.equals("bed") ? net.minecraft.resources.Identifier.fromNamespaceAndPath("oceranked", "textures/gui/modes/" + id + "_small.png") : null;
     }
 
     /** The icon as an item stack. Dia Pot shows a Splash Potion of Healing. */

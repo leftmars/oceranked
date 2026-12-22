@@ -134,8 +134,8 @@ public class PlayScreen extends OceScreen {
     private static void toggleQueue(String modeId, List<String> modeIds) {
         Minecraft mc = Minecraft.getInstance();
         if (!Live.online()) {
-            Ui.toast("Not connected", Live.message.isEmpty() ? "Can't reach the OCE Ranked server." : Live.message);
-            Live.reconnect();
+            if (Live.problem != null) NoticeDialog.show(Live.problem);
+            else Ui.toast("Signing in", "Give it a few seconds, then press Ready again.");
             return;
         }
         if (Live.match != null && Live.match.open()) {
@@ -174,6 +174,7 @@ public class PlayScreen extends OceScreen {
     @Override
     public void tick() {
         updateReady();
+        Live.statusTick();
     }
 
     // ------------------------------------------------------------------ input
@@ -268,12 +269,13 @@ public class PlayScreen extends OceScreen {
         int inQueue = Live.queues.getOrDefault(m.id(), 0);
         // No fixed TR here: what a match is worth depends on who you're matched against, shown when the match is found.
         List<String> qm = Live.queue != null ? Live.queue.modes() : queueModes();
+        String wait = Live.waits.getOrDefault(m.id(), "");
         Live.Test test = Live.tests.get(m.id());
         Object[] parts = qm.size() > 1
-                ? new Object[]{"Multi-queue  ", Ui.WHITE, qm.size() + " gamemodes  ·  " + qm.stream().mapToInt(id -> Live.queues.getOrDefault(id, 0)).sum() + " in queue", Ui.GRAY}
+                ? new Object[]{"Multi-queue  ", Ui.WHITE, qm.size() + " gamemodes   ·   " + qm.stream().mapToInt(id -> Live.queues.getOrDefault(id, 0)).sum() + " queuing", Ui.GRAY}
                 : test != null
                 ? new Object[]{m.name(), Ui.WHITE, "   High tier test for " + test.target() + "   ·   Phase " + test.phase() + "/" + test.phases(), Ui.GOLD}
-                : new Object[]{m.name(), Ui.WHITE, "   First to " + m.firstTo() + "   ·   " + inQueue + " in queue", Ui.GRAY};
+                : new Object[]{m.name(), Ui.WHITE, "   First to " + m.firstTo() + "   ·   " + inQueue + " queuing" + (wait.isEmpty() ? "" : "   ·   " + wait), Ui.GRAY};
         Ui.parts(ctx, width / 2 - Ui.partsWidth(parts) / 2, iy, parts);
 
         for (var child : children()) if (child instanceof net.minecraft.client.gui.components.Renderable d) d.extractRenderState(ctx, mouseX, mouseY, delta);
@@ -288,7 +290,7 @@ public class PlayScreen extends OceScreen {
 
     private void drawCard(GuiGraphicsExtractor ctx, ModeInfo m, int i, int x, int y, boolean sel, boolean hover, float in, Background.Image art) {
         Live.Rating r = Live.rating(m.id());
-        int artH = Math.round(cardH * 0.62f);
+        int artH = Math.min(Math.round(cardH * 0.62f), cardH - 40); // room for the name, rank and bar on small cards
         int a = Math.round(in * 255);
         if (a <= 3) return;
         com.oceranked.Ui.fill(ctx, x, y, x + cardW, y + cardH, Ui.withAlpha(0xF5121820, in));
@@ -299,7 +301,7 @@ public class PlayScreen extends OceScreen {
         ctx.disableScissor();
         com.oceranked.Ui.fill(ctx, x, y + artH, x + cardW, y + artH + 1, Ui.withAlpha(Ui.BORDER, in));
         int icon = 48;
-        int ix = x + (cardW - icon) / 2, iy = y + (artH - icon) / 2 + 2;
+        int ix = x + (cardW - icon) / 2, iy = y + Math.max(2, (artH - 12 - icon) / 2 + 2);
         // A sharp 48 px picture; items drawn by the game and stretched 3x come out blurry.
         net.minecraft.resources.Identifier big = m.bigIcon();
         if (big != null) {
@@ -312,6 +314,10 @@ public class PlayScreen extends OceScreen {
             ctx.pose().popMatrix();
         }
         Ui.label(ctx, String.format("%02d", i + 1), x + 6, y + 6);
+        // How busy this gamemode is right now.
+        int queuing = Live.queues.getOrDefault(m.id(), 0);
+        Ui.fill(ctx, x + 1, y + artH - 12, x + cardW - 1, y + artH, Ui.withAlpha(0xA60B0F14, in));
+        Ui.textCentered(ctx, queuing + " queuing", x + cardW / 2, y + artH - 10, Ui.withAlpha(queuing > 0 ? Ui.GREEN : Ui.GRAY, in));
 
         // Name, rank, TR.
         int ty = y + artH + 7;

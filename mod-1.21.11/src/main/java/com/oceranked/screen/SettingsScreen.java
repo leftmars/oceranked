@@ -31,6 +31,10 @@ public class SettingsScreen extends OceScreen {
     private final List<int[]> labels = new ArrayList<>();       // x, y, index into labelText
     private final List<String> labelText = new ArrayList<>();
     private int fieldX, fieldY, fieldW;
+    /** On small windows the list scrolls (mouse wheel) instead of running under the Done button. */
+    private final List<net.minecraft.client.gui.widget.ClickableWidget> scrolling = new ArrayList<>();
+    private FlatButton done;
+    private int scroll, maxScroll;
 
     public SettingsScreen(Screen parent) {
         super(Text.literal("OCE Ranked Settings"));
@@ -43,6 +47,9 @@ public class SettingsScreen extends OceScreen {
         if (apiBefore == null) apiBefore = cfg.apiUrl;
         labels.clear();
         labelText.clear();
+        // First, so it wins the click over a row that scrolled underneath it.
+        done = FlatButton.of(Text.literal("Done"), b -> close()).dimensions(width / 2 - 50, 0, 100, 20).style(FlatButton.Style.PRIMARY).build();
+        addDrawableChild(done);
 
         boolean twoCols = width >= 400;
         panelW = Math.min(twoCols ? 460 : 260, width - 16);
@@ -60,9 +67,6 @@ public class SettingsScreen extends OceScreen {
         y += rowH;
         addDrawableChild(new SettingRow(leftX, y, colW, rowH, "Match bar", "Live score at the top",
                 () -> cfg.showHud, b -> { cfg.showHud = !cfg.showHud; Config.save(); }));
-        y += rowH;
-        addDrawableChild(new SettingRow(leftX, y, colW, rowH, "Record replays", "For the replay viewer",
-                () -> cfg.recordReplays, b -> { cfg.recordReplays = !cfg.recordReplays; Config.save(); }));
         y += rowH + 6;
         y = label("Appearance", leftX, y);
         addDrawableChild(new SettingRow(leftX, y, colW, rowH, "Custom background",
@@ -75,6 +79,9 @@ public class SettingsScreen extends OceScreen {
                 Live.linked ? "Linked" : "Tier role and queueing",
                 () -> linkCode == null ? (Live.linked ? "Relink" : "Link") : "error".equals(linkCode) ? "Not signed in" : "/link " + linkCode,
                 b -> { linkCode = "..."; Live.requestLinkCode(code -> linkCode = code == null ? "error" : code); }));
+        y += rowH;
+        addDrawableChild(new SettingRow(leftX, y, colW, rowH, "How it works", "Queueing, auto duel, TR and Discord",
+                () -> "Open", b -> client.setScreen(new WalkthroughScreen(this))));
         int leftBottom = y + rowH;
 
         // Right column: servers and connection.
@@ -126,10 +133,35 @@ public class SettingsScreen extends OceScreen {
         addDrawableChild(apiField);
         int rightBottom = y + 20;
 
-        panelH = Math.max(leftBottom, rightBottom) + 8 - panelY;
-        int doneY = Math.min(panelY + panelH + 8, height - 24);
-        addDrawableChild(FlatButton.of(Text.literal("Done"), b -> close()).dimensions(width / 2 - 50, doneY, 100, 20)
-                .style(FlatButton.Style.PRIMARY).build());
+        int content = Math.max(leftBottom, rightBottom) + 8 - panelY;
+        panelH = Math.min(content, height - 32 - panelY);
+        maxScroll = content - panelH;
+        done.setY(panelY + panelH + 8);
+        scrolling.clear();
+        for (var child : children()) if (child != done && child instanceof net.minecraft.client.gui.widget.ClickableWidget w) scrolling.add(w);
+        int keep = scroll;
+        scroll = 0;
+        scrollTo(keep);
+    }
+
+    private void scrollTo(int to) {
+        to = Math.max(0, Math.min(maxScroll, to));
+        int by = scroll - to;
+        scroll = to;
+        fieldY += by;
+        for (int[] l : labels) l[1] += by;
+        for (var w : scrolling) {
+            w.setY(w.getY() + by);
+            int mid = w.getY() + w.getHeight() / 2;
+            w.visible = mid > panelY && mid < panelY + panelH;
+        }
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double h, double v) {
+        if (maxScroll == 0) return super.mouseScrolled(mouseX, mouseY, h, v);
+        scrollTo(scroll - (int) Math.round(v * 22));
+        return true;
     }
 
     private int label(String text, int x, int y) {
@@ -144,14 +176,21 @@ public class SettingsScreen extends OceScreen {
         Ui.textBold(ctx, "Settings", panelX, 16, Ui.WHITE);
         Ui.textRight(ctx, "OCE Ranked " + com.oceranked.OceRankedClient.version(), panelX + panelW, 16, Ui.DARK_GRAY);
         Ui.panel(ctx, panelX, panelY, panelW, panelH);
+        if (maxScroll > 0) ctx.enableScissor(panelX, panelY + 1, panelX + panelW, panelY + panelH - 1);
         for (int[] l : labels) Ui.label(ctx, labelText.get(l[2]), l[0] + 6, l[1] + 3);
         Ui.inset(ctx, fieldX, fieldY, fieldW, 22);
         if (apiField.isFocused()) Ui.outline(ctx, fieldX, fieldY, fieldW, 22, Ui.ACCENT);
-        for (var child : children()) if (child instanceof net.minecraft.client.gui.Drawable d) d.render(ctx, mouseX, mouseY, delta);
+        for (var w : scrolling) w.render(ctx, mouseX, mouseY, delta);
         if (Live.servers.isEmpty() && !labels.isEmpty()) {
             int[] servers = labels.get(labelText.indexOf("Servers"));
             Ui.text(ctx, "Connect to see the servers.", servers[0] + 6, servers[1] + LABEL_H + 8, Ui.DARK_GRAY);
         }
+        if (maxScroll > 0) {
+            ctx.disableScissor();
+            int thumb = Math.max(12, panelH * panelH / (panelH + maxScroll)), ty = panelY + Math.round((panelH - thumb) * (scroll / (float) maxScroll));
+            Ui.fill(ctx, panelX + panelW - 3, ty, panelX + panelW - 1, ty + thumb, Ui.BORDER_HI);
+        }
+        done.render(ctx, mouseX, mouseY, delta);
     }
 
     @Override
