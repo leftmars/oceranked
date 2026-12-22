@@ -28,7 +28,7 @@ public record ModeInfo(String id, String name, Item icon) {
             new ModeInfo("spear", "Spear", Items.DIAMOND_SPEAR),
             new ModeInfo("dsmp", "Dia SMP", Items.CHORUS_FRUIT),
             new ModeInfo("bed", "Bed", net.minecraft.registry.Registries.ITEM.get(net.minecraft.util.Identifier.ofVanilla("red_bed"))),
-            new ModeInfo("creeper", "Creeper", Items.CREEPER_SPAWN_EGG),
+            new ModeInfo("creeper", "Creeper", Items.CREEPER_HEAD),
             new ModeInfo("hole", "Hole", Items.NETHERITE_PICKAXE));
 
     private static final java.util.Set<String> BIG = java.util.Set.of("sword", "axe", "mace", "crystal", "uhc", "smp", "nethpot",

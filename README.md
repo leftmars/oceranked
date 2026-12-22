@@ -43,13 +43,13 @@ hashing the jars in your mods folder for the integrity report.
 ## Check your download is the official one
 
 Every official build is listed here with its SHA-256 fingerprint. On Windows run
-`certutil -hashfile OCE-Ranked-0.9.1-mc1.21.11.jar SHA256`, on Mac or Linux `shasum -a 256 <file>`, and compare.
+`certutil -hashfile OCE-Ranked-0.9.2-mc1.21.11.jar SHA256`, on Mac or Linux `shasum -a 256 <file>`, and compare.
 
-| File (0.9.1) | SHA-256 |
+| File (0.9.2) | SHA-256 |
 | --- | --- |
-| `OCE-Ranked-0.9.1-mc1.21.11.jar` | `00a25c54bdf6fda3b8690cfdd1887af730340b42639b910b66a0f4996c5c34ed` |
-| `OCE-Ranked-0.9.1-mc26.1.jar` | `c59e109c659060ad22fbd821d11bfd34dee0306e7d3ec5c1dbdb739e9d9de85f` |
-| `OCE-Ranked-0.9.1-mc26.2.jar` | `6f2c9ef9aa996f9b22b427eecd870dfbfa6c3e91253197fda9fa9d80c67cbd3f` |
+| `OCE-Ranked-0.9.2-mc1.21.11.jar` | `e59002eb2e01e026605eb35f3de01db8db12890499f9cdcc3cb6dab9ddde7564` |
+| `OCE-Ranked-0.9.2-mc26.1.jar` | `b6e689a62d1693b323301d064a14e6a9dfce6b212413e2a5b15d3ffe840fab6d` |
+| `OCE-Ranked-0.9.2-mc26.2.jar` | `50b7d0a2773160dd6dcb316fca4efb4042ea9cdf9f66e9c006d929db8bfd72d1` |
 
 Only download OCE Ranked from https://ranked.1upffa.net.
 
